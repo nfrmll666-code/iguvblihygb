@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install --legacy-peer-deps
-      - run: npm run build
+      - run: npx vite build --base=/iguvblihygb/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
