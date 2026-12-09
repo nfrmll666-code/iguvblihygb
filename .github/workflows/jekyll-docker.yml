@@ -22,40 +22,51 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            fs.mkdirSync("public", { recursive: true });
-            const skip = new Set(["package.json", "package-lock.json", "tsconfig.json", "metadata.json"]);
-            for (const entry of fs.readdirSync(".", { withFileTypes: true })) {
-              if (!entry.isFile()) continue;
-              if (skip.has(entry.name)) continue;
-              if (/\.(png|jpe?g|webp|gif|svg|ico|avif)$/i.test(entry.name) || entry.name === "channel-data.json") {
-                fs.copyFileSync(entry.name, path.join("public", entry.name));
-              }
-            }
-          '
       - run: npm install --legacy-peer-deps
       - run: npx vite build --base=./
       - run: |
           node -e '
             const fs = require("fs");
             const path = require("path");
-            function walk(dir) {
+            const imgRe = /\.(png|jpe?g|webp|gif|svg|ico|avif)$/i;
+            const skipDirs = new Set([".git", "node_modules", "dist"]);
+            const found = new Map();
+
+            function collect(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (entry.isDirectory()) {
+                  if (!skipDirs.has(entry.name)) collect(path.join(dir, entry.name));
+                } else if (imgRe.test(entry.name) || entry.name === "channel-data.json") {
+                  const full = path.join(dir, entry.name);
+                  fs.copyFileSync(full, path.join("dist", entry.name));
+                  found.set(entry.name.toLowerCase(), entry.name);
+                }
+              }
+            }
+
+            function rewrite(dir) {
               for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
                 const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) walk(full);
-                else if (/\.(html|js|css)$/.test(entry.name)) {
+                if (entry.isDirectory()) {
+                  rewrite(full);
+                } else if (/\.(html|js|css|json)$/i.test(entry.name)) {
                   const text = fs.readFileSync(full, "utf8");
-                  const fixed = text
-                    .replace(/(["\x27(])\/(?!\/)([^"\x27)\s]+\.(?:png|jpe?g|webp|gif|svg|ico|avif))/gi, "$1./$2")
-                    .replace(/(["\x27])\/channel-data\.json\1/g, "$1./channel-data.json$1");
+                  const fixed = text.replace(
+                    /(["\x27(])(?:\.?\/)?(?:[^"\x27()\s]+\/)*([^/"\x27()\s]+\.(?:png|jpe?g|webp|gif|svg|ico|avif)|channel-data\.json)/gi,
+                    (match, prefix, file) => {
+                      if (/^https?:\/\//i.test(match.slice(1)) || match.slice(1).startsWith("data:")) return match;
+                      const real = found.get(file.toLowerCase());
+                      return real ? `${prefix}./${real}` : match;
+                    }
+                  );
                   if (fixed !== text) fs.writeFileSync(full, fixed);
                 }
               }
             }
-            walk("dist");
+
+            collect(".");
+            rewrite("dist");
+            console.log("COPIED:", [...found.values()]);
           '
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
