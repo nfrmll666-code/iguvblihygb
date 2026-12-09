@@ -1,0 +1,6 @@
+{
+  "name": "SNP Group — Всё для спецтехники",
+  "description": "Официальное мини-приложение SNP Group для подбора и заказа запчастей для грузовой и строительной спецтехники Volvo, CAT, Komatsu, SACHS и SLP с автоматической синхронизацией с каналом @snpgroupp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
